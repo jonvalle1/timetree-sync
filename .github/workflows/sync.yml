@@ -36,11 +36,6 @@ jobs:
         run: |
           mkdir -p public
           timetree-exporter --split-by-label -o public/timetree.ics -c "$TIMETREE_CALENDAR_CODE"
-          timetree-exporter -o /tmp/all.ics -c "$TIMETREE_CALENDAR_CODE"
-          echo "=== Checking for ORGANIZER / ATTENDEE / X- fields ==="
-          grep -E "^(ORGANIZER|ATTENDEE|CREATED|X-)" /tmp/all.ics | head -n 30 || echo "No creator fields found"
-          echo "=== Sample VEVENT block ==="
-          awk '/BEGIN:VEVENT/{flag=1} flag{print} /END:VEVENT/{exit}' /tmp/all.ics
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
