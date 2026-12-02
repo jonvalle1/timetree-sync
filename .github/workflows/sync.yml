@@ -1,0 +1,51 @@
+name: Sync TimeTree to ICS
+
+on:
+  schedule:
+    - cron: '15 * * * *' # Runs automatically every hour at minute 15
+  workflow_dispatch:     # Lets you trigger a manual sync anytime
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install timetree-exporter
+        run: pip install timetree-exporter
+
+      - name: Export TimeTree Calendar
+        env:
+          TIMETREE_EMAIL: ${{ secrets.TIMETREE_EMAIL }}
+          TIMETREE_PASSWORD: ${{ secrets.TIMETREE_PASSWORD }}
+          TIMETREE_CALENDAR_CODE: ${{ secrets.TIMETREE_CALENDAR_CODE }}
+        run: |
+          mkdir -p public
+          timetree-exporter --split-by-label -o public/timetree.ics -c "$TIMETREE_CALENDAR_CODE"
+          ls -la public
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: './public'
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
