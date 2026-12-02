@@ -36,7 +36,10 @@ jobs:
         run: |
           mkdir -p public
           timetree-exporter --split-by-label -o public/timetree.ics -c "$TIMETREE_CALENDAR_CODE"
-          ls -la public
+          for f in public/*.ics; do
+            echo "=== $f ==="
+            grep -m 1 -E "^(COLOR|X-APPLE-CALENDAR-COLOR|SUMMARY):" "$f" || true
+          done
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
