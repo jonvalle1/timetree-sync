@@ -2,13 +2,18 @@ name: Sync TimeTree to ICS
 
 on:
   schedule:
-    - cron: '15 * * * *' # Runs automatically every hour at minute 15
-  workflow_dispatch:     # Lets you trigger a manual sync anytime
+    - cron: '17 * * * *' # Off-peak minute to reduce queue congestion
+  workflow_dispatch:      # Allows manual or external API triggers
 
 permissions:
   contents: read
   pages: write
   id-token: write
+
+# Cancels an older run if a new one starts while it's still queued/running
+concurrency:
+  group: sync-timetree-pages
+  cancel-in-progress: true
 
 jobs:
   build-and-deploy:
@@ -17,8 +22,11 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - name: Cache pip packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-timetree-exporter-v1
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -37,14 +45,37 @@ jobs:
           mkdir -p public
           timetree-exporter --split-by-label -o public/timetree.ics -c "$TIMETREE_CALENDAR_CODE"
 
+      - name: Check for calendar changes
+        id: check_changes
+        run: |
+          # Strip volatile DTSTAMP lines so identical events produce the exact same hash
+          NEW_HASH=$(find public -name "*.ics" -type f | sort | xargs grep -v '^DTSTAMP:' | sha256sum | awk '{print $1}')
+          echo "new_hash=$NEW_HASH" >> "$GITHUB_OUTPUT"
+
+          # Fetch the currently deployed file(s) from your live GitHub Pages URL to compare
+          # Replace YOUR_USERNAME and YOUR_REPO if your Pages URL differs
+          LIVE_URL="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/timetree.ics"
+          OLD_HASH=$(curl -sfL "$LIVE_URL" | grep -v '^DTSTAMP:' | sha256sum | awk '{print $1}' || echo "none")
+
+          if [ "$NEW_HASH" = "$OLD_HASH" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "No calendar changes detected. Skipping Pages deployment."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "Calendar updated. Deploying to GitHub Pages."
+          fi
+
       - name: Setup Pages
+        if: steps.check_changes.outputs.changed == 'true'
         uses: actions/configure-pages@v5
 
       - name: Upload artifact
+        if: steps.check_changes.outputs.changed == 'true'
         uses: actions/upload-pages-artifact@v4
         with:
           path: './public'
 
       - name: Deploy to GitHub Pages
         id: deployment
+        if: steps.check_changes.outputs.changed == 'true'
         uses: actions/deploy-pages@v4
