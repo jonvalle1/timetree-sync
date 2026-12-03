@@ -10,7 +10,7 @@ permissions:
   pages: write
   id-token: write
 
-# Cancels an older run if a new one starts while it's still queued/running
+# Cancels an older run if a new one starts while it's still queued or running
 concurrency:
   group: sync-timetree-pages
   cancel-in-progress: true
@@ -48,21 +48,20 @@ jobs:
       - name: Check for calendar changes
         id: check_changes
         run: |
-          # Strip volatile DTSTAMP lines so identical events produce the exact same hash
-          NEW_HASH=$(find public -name "*.ics" -type f | sort | xargs grep -v '^DTSTAMP:' | sha256sum | awk '{print $1}')
-          echo "new_hash=$NEW_HASH" >> "$GITHUB_OUTPUT"
+          # Hash all generated label .ics files (ignoring volatile DTSTAMP lines)
+          NEW_HASH=$(find public -name "*.ics" -type f | sort | xargs grep -h -v '^DTSTAMP:' | sha256sum | awk '{print $1}')
+          echo "$NEW_HASH" > public/calendar_hash.txt
 
-          # Fetch the currently deployed file(s) from your live GitHub Pages URL to compare
-          # Replace YOUR_USERNAME and YOUR_REPO if your Pages URL differs
-          LIVE_URL="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/timetree.ics"
-          OLD_HASH=$(curl -sfL "$LIVE_URL" | grep -v '^DTSTAMP:' | sha256sum | awk '{print $1}' || echo "none")
+          # Compare against the hash from the last deployed run
+          LIVE_HASH_URL="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/calendar_hash.txt"
+          OLD_HASH=$(curl -sfL "$LIVE_HASH_URL" || echo "none")
 
           if [ "$NEW_HASH" = "$OLD_HASH" ]; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "No calendar changes detected. Skipping Pages deployment."
+            echo "No changes in any label calendar. Skipping Pages deployment."
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
-            echo "Calendar updated. Deploying to GitHub Pages."
+            echo "Calendar updated. Deploying all label calendars to GitHub Pages."
           fi
 
       - name: Setup Pages
