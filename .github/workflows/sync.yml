@@ -6,7 +6,7 @@ on:
   workflow_dispatch:      # Allows manual or external API triggers
 
 permissions:
-  contents: write         # Required so the keep-alive step can create a dummy commit
+  contents: write         # Required so the keep-alive step can push an empty commit
   pages: write
   id-token: write
 
@@ -22,6 +22,9 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Cache pip packages
         uses: actions/cache@v4
         with:
@@ -80,7 +83,17 @@ jobs:
         uses: actions/deploy-pages@v4
 
       - name: Keep repository active (prevent 60-day cron disable)
-        uses: gautamkrishnar/keepalive-workflow@v2
-        with:
-          time_elapsed: 45
-          commit_message: "chore: keep workflow active"
+        run: |
+          LAST_COMMIT=$(git log -1 --format=%ct)
+          NOW=$(date +%s)
+          DAYS_OLD=$(( (NOW - LAST_COMMIT) / 86400 ))
+
+          if [ "$DAYS_OLD" -ge 45 ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit --allow-empty -m "chore: keep workflow active"
+            git push
+            echo "Pushed empty keep-alive commit."
+          else
+            echo "Last commit was $DAYS_OLD days ago. No keep-alive needed yet."
+          fi
