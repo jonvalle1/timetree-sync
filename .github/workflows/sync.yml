@@ -48,6 +48,9 @@ jobs:
           mkdir -p public
           timetree-exporter --split-by-label -o public/timetree.ics -c "$TIMETREE_CALENDAR_CODE"
 
+      - name: Clean ICS files for iOS
+        run: python clean_ics.py
+
       - name: Check for calendar changes
         id: check_changes
         run: |
