@@ -31,13 +31,9 @@ END:STANDARD
 END:VTIMEZONE"""
 
 def clean_ics_file(ics_path: Path) -> None:
-    if not ics_path.exists():
-        print(f"Skipping {ics_path} (not found)")
-        return
-
     raw = ics_path.read_text(encoding="utf-8")
 
-    # Grab the label's hex color if present so iOS keeps each label color-coded
+    # Preserve each label's color at the calendar level for iOS
     color_match = re.search(r"^COLOR:(#[0-9a-fA-F]{6})\r?$", raw, flags=re.MULTILINE)
     cal_color = color_match.group(1).upper() if color_match else "#2ECC87"
 
@@ -79,5 +75,5 @@ def clean_ics_file(ics_path: Path) -> None:
     print(f"Cleaned {ics_path} (color: {cal_color})")
 
 if __name__ == "__main__":
-    for i in range(1, 11):
-        clean_ics_file(Path(f"timetree_label_{i}.ics"))
+    for ics_file in sorted(Path("public").glob("*.ics")):
+        clean_ics_file(ics_file)
