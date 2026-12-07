@@ -1,6 +1,8 @@
 import re
 from pathlib import Path
 
+BASE_URL = "jonvalle1.github.io/timetree-sync"
+
 CLEAN_VTIMEZONES = """BEGIN:VTIMEZONE
 TZID:America/Chicago
 X-LIC-LOCATION:America/Chicago
@@ -33,11 +35,9 @@ END:VTIMEZONE"""
 def clean_ics_file(ics_path: Path) -> None:
     raw = ics_path.read_text(encoding="utf-8")
 
-    # Preserve each label's color at the calendar level for iOS
     color_match = re.search(r"^COLOR:(#[0-9a-fA-F]{6})\r?$", raw, flags=re.MULTILINE)
     cal_color = color_match.group(1).upper() if color_match else "#2ECC87"
 
-    # 1. Replace all exporter VTIMEZONE blocks with clean standard ones
     raw = re.sub(
         r"BEGIN:VTIMEZONE.*?END:VTIMEZONE\r?\n?",
         "",
@@ -51,7 +51,6 @@ def clean_ics_file(ics_path: Path) -> None:
         1,
     )
 
-    # 2. Strip per-event COLOR lines and deduplicate EXDATEs per VEVENT
     lines = raw.splitlines()
     cleaned_lines = []
     seen_exdates = set()
@@ -70,11 +69,9 @@ def clean_ics_file(ics_path: Path) -> None:
         else:
             cleaned_lines.append(line)
 
-    # 3. Enforce CRLF line endings required by RFC 5545 / iOS
     ics_path.write_bytes(("\r\n".join(cleaned_lines) + "\r\n").encode("utf-8"))
     print(f"Cleaned {ics_path} (color: {cal_color})")
 
-# 4. Generate index.html for ios
 def generate_index_html(entries: list[dict]) -> None:
     cards = []
     for item in entries:
@@ -88,8 +85,8 @@ def generate_index_html(entries: list[dict]) -> None:
             </div>
           </div>
           <div class="actions">
-            <a class="btn primary" href="webcal://jonvalle1.github.io/timetree-sync/{item['filename']}">Apple / iOS</a>
-            <button class="btn secondary" onclick="copyUrl('https://github.io{item['filename']}', this)">Copy URL</button>
+            <a class="btn primary" href="webcal://{BASE_URL}/{item['filename']}">Apple / iOS</a>
+            <button class="btn secondary" onclick="copyUrl('https://{BASE_URL}/{item['filename']}', this)">Copy URL</button>
           </div>
         </div>""")
 
@@ -141,7 +138,6 @@ def generate_index_html(entries: list[dict]) -> None:
 </html>"""
     Path("public/index.html").write_text(html, encoding="utf-8")
     print("Generated public/index.html")
-
 
 if __name__ == "__main__":
     entries = []
