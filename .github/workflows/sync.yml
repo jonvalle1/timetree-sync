@@ -54,21 +54,9 @@ jobs:
       - name: Check for calendar changes
         id: check_changes
         run: |
-          # Hash all generated label .ics files (ignoring volatile DTSTAMP lines)
-          NEW_HASH=$(find public -name "*.ics" -type f | sort | xargs grep -h -v '^DTSTAMP:' | sha256sum | awk '{print $1}')
+          # Hash all generated label .ics files and index.html (ignoring volatile DTSTAMP lines)
+          NEW_HASH=$(find public \( -name "*.ics" -o -name "index.html" \) -type f | sort | xargs grep -h -v '^DTSTAMP:' | sha256sum | awk '{print $1}')
           echo "$NEW_HASH" > public/calendar_hash.txt
-
-          # Compare against the hash from the last deployed run
-          LIVE_HASH_URL="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/calendar_hash.txt"
-          OLD_HASH=$(curl -sfL "$LIVE_HASH_URL" || echo "none")
-
-          if [ "$NEW_HASH" = "$OLD_HASH" ]; then
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "No changes in any label calendar. Skipping Pages deployment."
-          else
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-            echo "Calendar updated. Deploying all label calendars to GitHub Pages."
-          fi
 
       - name: Setup Pages
         if: steps.check_changes.outputs.changed == 'true'
