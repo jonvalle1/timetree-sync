@@ -58,6 +58,19 @@ jobs:
           NEW_HASH=$(find public \( -name "*.ics" -o -name "index.html" \) -type f | sort | xargs grep -h -v '^DTSTAMP:' | sha256sum | awk '{print $1}')
           echo "$NEW_HASH" > public/calendar_hash.txt
 
+          LIVE_HASH_URL="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/calendar_hash.txt"
+          LIVE_INDEX_URL="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/index.html"
+          OLD_HASH=$(curl -sfL "$LIVE_HASH_URL" || echo "none")
+
+          # Also deploy if index.html is missing (404) on the live site
+          if [ "$NEW_HASH" = "$OLD_HASH" ] && curl -sfI "$LIVE_INDEX_URL" > /dev/null; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "No changes in any label calendar. Skipping Pages deployment."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "Calendar or index updated. Deploying to GitHub Pages."
+          fi
+
       - name: Setup Pages
         if: steps.check_changes.outputs.changed == 'true'
         uses: actions/configure-pages@v5
