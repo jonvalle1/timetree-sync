@@ -74,6 +74,87 @@ def clean_ics_file(ics_path: Path) -> None:
     ics_path.write_bytes(("\r\n".join(cleaned_lines) + "\r\n").encode("utf-8"))
     print(f"Cleaned {ics_path} (color: {cal_color})")
 
+# 4. Generate index.html for ios
+def generate_index_html(entries: list[dict]) -> None:
+    cards = []
+    for item in entries:
+        cards.append(f"""
+        <div class="card">
+          <div class="info">
+            <span class="dot" style="background:{item['color']}"></span>
+            <div>
+              <div class="title">Label {item['num']}</div>
+              <div class="meta">{item['count']} events</div>
+            </div>
+          </div>
+          <div class="actions">
+            <a class="btn primary" href="webcal://jonvalle1.github.io/timetree-sync/{item['filename']}">Apple / iOS</a>
+            <button class="btn secondary" onclick="copyUrl('https://github.io{item['filename']}', this)">Copy URL</button>
+          </div>
+        </div>""")
+
+    html = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TimeTree Calendar Sync</title>
+  <style>
+    :root {{ --bg: #f6f7f9; --card: #ffffff; --text: #111827; --muted: #6b7280; --border: #e5e7eb; }}
+    @media (prefers-color-scheme: dark) {{
+      :root {{ --bg: #0f1115; --card: #181b20; --text: #f3f4f6; --muted: #9ca3af; --border: #2a2f38; }}
+    }}
+    * {{ box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }}
+    body {{ margin: 0; padding: 24px 16px 48px; background: var(--bg); color: var(--text); }}
+    .container {{ max-width: 560px; margin: 0 auto; }}
+    h1 {{ font-size: 1.4rem; margin: 0 0 6px; }}
+    p {{ margin: 0 0 20px; color: var(--muted); font-size: 0.95rem; line-height: 1.4; }}
+    .card {{ display: flex; align-items: center; justify-content: space-between; gap: 12px;
+             background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+             padding: 14px 16px; margin-bottom: 10px; }}
+    .info {{ display: flex; align-items: center; gap: 12px; }}
+    .dot {{ width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0; }}
+    .title {{ font-weight: 600; font-size: 1rem; }}
+    .meta {{ font-size: 0.82rem; color: var(--muted); }}
+    .actions {{ display: flex; gap: 8px; flex-shrink: 0; }}
+    .btn {{ text-decoration: none; border: none; border-radius: 8px; padding: 8px 12px;
+            font-size: 0.85rem; font-weight: 600; cursor: pointer; }}
+    .primary {{ background: #2ecc87; color: #062b1b; }}
+    .secondary {{ background: transparent; color: var(--text); border: 1px solid var(--border); }}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>TimeTree Calendar Sync</h1>
+    <p>Tap <strong>Apple / iOS</strong> in Safari to subscribe in one tap, or <strong>Copy URL</strong> for Google Calendar.</p>
+    {''.join(cards)}
+  </div>
+  <script>
+    function copyUrl(url, btn) {{
+      navigator.clipboard.writeText(url);
+      const orig = btn.textContent;
+      btn.textContent = 'Copied!';
+      setTimeout(() => btn.textContent = orig, 1500);
+    }}
+  </script>
+</body>
+</html>"""
+    Path("public/index.html").write_text(html, encoding="utf-8")
+    print("Generated public/index.html")
+
+
 if __name__ == "__main__":
-    for ics_file in sorted(Path("public").glob("*.ics")):
-        clean_ics_file(ics_file)
+    entries = []
+    for i in range(1, 11):
+        ics_file = Path(f"public/timetree_label_{i}.ics")
+        if ics_file.exists():
+            clean_ics_file(ics_file)
+            text = ics_file.read_text(encoding="utf-8")
+            color_m = re.search(r"^X-APPLE-CALENDAR-COLOR:(#[0-9A-F]{6})", text, flags=re.MULTILINE)
+            entries.append({
+                "num": i,
+                "filename": ics_file.name,
+                "color": color_m.group(1) if color_m else "#2ECC87",
+                "count": text.count("BEGIN:VEVENT"),
+            })
+    generate_index_html(entries)
