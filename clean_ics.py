@@ -3,6 +3,19 @@ from pathlib import Path
 
 BASE_URL = "jonvalle1.github.io/timetree-sync"
 
+LABEL_NAMES = {
+    1: "Timetree - Emerald Green",
+    2: "Timetree - Modern Cyan",
+    3: "Timetree - Deep Sky Blue",
+    4: "Timetree - Pastel Brown",
+    5: "Timetree - Midnight Black",
+    6: "Timetree - Apple Red",
+    7: "Timetree - French Rose",
+    8: "Timetree - Coral Pink",
+    9: "Timetree - Bright Orange",
+    10: "Timetree - Soft Violet",
+}
+
 CLEAN_VTIMEZONES = """BEGIN:VTIMEZONE
 TZID:America/Chicago
 X-LIC-LOCATION:America/Chicago
@@ -32,7 +45,7 @@ DTSTART:19700101T000000
 END:STANDARD
 END:VTIMEZONE"""
 
-def clean_ics_file(ics_path: Path) -> None:
+def clean_ics_file(ics_path: Path, cal_name: str) -> None:
     raw = ics_path.read_text(encoding="utf-8")
 
     color_match = re.search(r"^COLOR:(#[0-9a-fA-F]{6})\r?$", raw, flags=re.MULTILINE)
@@ -46,7 +59,7 @@ def clean_ics_file(ics_path: Path) -> None:
     )
     raw = raw.replace(
         "PRODID:-//TimeTree Exporter 1.0.0//EN",
-        f"PRODID:-//TimeTree Exporter 1.0.0//EN\nX-WR-CALNAME:{ics_path.stem}\nX-APPLE-CALENDAR-COLOR:{cal_color}\n"
+        f"PRODID:-//TimeTree Exporter 1.0.0//EN\nX-WR-CALNAME:{cal_name}\nX-APPLE-CALENDAR-COLOR:{cal_color}\n"
         + CLEAN_VTIMEZONES,
         1,
     )
@@ -70,7 +83,7 @@ def clean_ics_file(ics_path: Path) -> None:
             cleaned_lines.append(line)
 
     ics_path.write_bytes(("\r\n".join(cleaned_lines) + "\r\n").encode("utf-8"))
-    print(f"Cleaned {ics_path} (color: {cal_color})")
+    print(f"Cleaned {ics_path} -> {cal_name} ({cal_color})")
 
 def generate_index_html(entries: list[dict]) -> None:
     cards = []
@@ -80,7 +93,7 @@ def generate_index_html(entries: list[dict]) -> None:
           <div class="info">
             <span class="dot" style="background:{item['color']}"></span>
             <div>
-              <div class="title">Label {item['num']}</div>
+              <div class="title">{item['name']}</div>
               <div class="meta">{item['count']} events</div>
             </div>
           </div>
@@ -110,7 +123,7 @@ def generate_index_html(entries: list[dict]) -> None:
              background: var(--card); border: 1px solid var(--border); border-radius: 12px;
              padding: 14px 16px; margin-bottom: 10px; }}
     .info {{ display: flex; align-items: center; gap: 12px; }}
-    .dot {{ width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0; }}
+    .dot {{ width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0; border: 1px solid rgba(255,255,255,0.2); }}
     .title {{ font-weight: 600; font-size: 1rem; }}
     .meta {{ font-size: 0.82rem; color: var(--muted); }}
     .actions {{ display: flex; gap: 8px; flex-shrink: 0; }}
@@ -144,13 +157,16 @@ if __name__ == "__main__":
     for i in range(1, 11):
         ics_file = Path(f"public/timetree_label_{i}.ics")
         if ics_file.exists():
-            clean_ics_file(ics_file)
+            name = LABEL_NAMES.get(i, f"Label {i}")
+            clean_ics_file(ics_file, name)
             text = ics_file.read_text(encoding="utf-8")
             color_m = re.search(r"^X-APPLE-CALENDAR-COLOR:(#[0-9A-F]{6})", text, flags=re.MULTILINE)
             entries.append({
                 "num": i,
+                "name": name,
                 "filename": ics_file.name,
                 "color": color_m.group(1) if color_m else "#2ECC87",
                 "count": text.count("BEGIN:VEVENT"),
             })
     generate_index_html(entries)
+
