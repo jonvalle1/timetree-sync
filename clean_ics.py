@@ -51,19 +51,23 @@ def clean_ics_file(ics_path: Path, cal_name: str) -> None:
     color_match = re.search(r"^COLOR:(#[0-9a-fA-F]{6})\r?$", raw, flags=re.MULTILINE)
     cal_color = color_match.group(1).upper() if color_match else "#2ECC87"
 
-    raw = re.sub(
-        r"BEGIN:VTIMEZONE.*?END:VTIMEZONE\r?\n?",
-        "",
-        raw,
-        flags=re.DOTALL,
-    )
-    raw = raw.replace(
-        "PRODID:-//TimeTree Exporter 1.0.0//EN",
-        f"PRODID:-//TimeTree Exporter 1.0.0//EN\nX-WR-CALNAME:{cal_name}\nX-APPLE-CALENDAR-COLOR:{cal_color}\n"
-        + CLEAN_VTIMEZONES,
-        1,
-    )
+    # 1. Remove old VTIMEZONE and VALARM blocks that often fail iOS EventKit validation
+    raw = re.sub(r"BEGIN:VTIMEZONE.*?END:VTIMEZONE\r?\n?", "", raw, flags=re.DOTALL)
+    raw = re.sub(r"BEGIN:VALARM.*?END:VALARM\r?\n?", "", raw, flags=re.DOTALL)
 
+    # 2. Inject Apple-required VCALENDAR headers + clean VTIMEZONEs
+    header_block = (
+        "PRODID:-//TimeTree Exporter 1.0.0//EN\n"
+        "CALSCALE:GREGORIAN\n"
+        "METHOD:PUBLISH\n"
+        f"X-WR-CALNAME:{cal_name}\n"
+        "X-WR-TIMEZONE:America/Chicago\n"
+        f"X-APPLE-CALENDAR-COLOR:{cal_color}\n"
+        + CLEAN_VTIMEZONES
+    )
+    raw = raw.replace("PRODID:-//TimeTree Exporter 1.0.0//EN", header_block, 1)
+
+    # 3. Strip per-event COLOR, RELATED-TO, and duplicate EXDATEs
     lines = raw.splitlines()
     cleaned_lines = []
     seen_exdates = set()
@@ -72,7 +76,7 @@ def clean_ics_file(ics_path: Path, cal_name: str) -> None:
         if line == "BEGIN:VEVENT":
             seen_exdates.clear()
             cleaned_lines.append(line)
-        elif line.startswith("COLOR:"):
+        elif line.startswith(("COLOR:", "RELATED-TO:")):
             continue
         elif line.startswith("EXDATE"):
             if line in seen_exdates:
@@ -136,7 +140,7 @@ def generate_index_html(entries: list[dict]) -> None:
 <body>
   <div class="container">
     <h1>TimeTree Calendar Sync</h1>
-    <p>Tap <strong>Apple / iOS</strong> in Safari to subscribe in one tap, or <strong>Copy URL</strong> for Google Calendar.</p>
+    <p>Open in <strong>Safari</strong> and tap <strong>Apple / iOS</strong> to subscribe, or tap <strong>Copy URL</strong> and add it in iPhone Settings.</p>
     {''.join(cards)}
   </div>
   <script>
@@ -169,4 +173,3 @@ if __name__ == "__main__":
                 "count": text.count("BEGIN:VEVENT"),
             })
     generate_index_html(entries)
-
